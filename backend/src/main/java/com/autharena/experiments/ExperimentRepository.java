@@ -1,0 +1,12 @@
+package com.autharena.experiments;
+
+import java.util.List;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+@Repository
+public interface ExperimentRepository extends JpaRepository<Experiment, java.util.UUID> {
+    Experiment findByExperimentId(String experimentId);
+    boolean existsByExperimentId(String experimentId);
+    List<Experiment> findAllByOrderByCreatedAtDesc();
+}
