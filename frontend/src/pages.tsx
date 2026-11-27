@@ -3,14 +3,14 @@ import {
   Activity, Bot, ChevronDown, CircleDot, Cpu, Database,
   FlaskConical, Gauge, Medal, MoreHorizontal,
   Plus, Settings, Shield, ShieldAlert, ShieldCheck,
-  TerminalSquare,
+  TerminalSquare, X,
 } from 'lucide-react'
 import {
   Area, AreaChart, CartesianGrid,
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
 import { api } from './api'
-import type { Model, Provider, Benchmark, Experiment, Stats } from './api'
+import type { Model, Provider, Benchmark, Experiment, Stats, Agent, CreateAgentRequest, CreateBenchmarkRequest } from './api'
 
 export function MetricCard({ label, value, detail, icon: Icon, tone = 'neutral' }: {
   label: string; value: string; detail: string; icon: typeof Cpu; tone?: 'neutral' | 'green' | 'red' | 'blue'
@@ -309,6 +309,140 @@ export function ResultsPage() {
           </div>
         )}
       </section>
+    </div>
+  )
+}
+
+export function AgentRegistryPage() {
+  const [agents, setAgents] = useState<Agent[]>([])
+  const [models, setModels] = useState<Model[]>([])
+  const [showForm, setShowForm] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [form, setForm] = useState({ agentId: '', name: '', description: '', modelId: '', architecture: 'REACT', systemPrompt: '', permissionProfile: 'READ_ONLY', agentVersion: '1.0.0', maxExecutionSteps: 10, timeoutSeconds: 300, temperature: 0.7 })
+
+  useEffect(() => {
+    api.listAgents().then((r: any) => setAgents(r)).catch(() => setAgents([]))
+    api.listModels().then((r: any) => setModels(r)).catch(() => setModels([]))
+  }, [])
+
+  async function createAgent() {
+    if (!form.agentId.trim() || !form.name.trim() || !form.modelId) { setNotice('Agent ID, name and model are required'); return }
+    try {
+      const body: CreateAgentRequest = { ...form, enabled: true }
+      const created = await api.createAgent(body) as Agent
+      setAgents([created, ...agents])
+      setShowForm(false)
+      setNotice(`Agent ${created.name} created`)
+      setForm({ agentId: '', name: '', description: '', modelId: '', architecture: 'REACT', systemPrompt: '', permissionProfile: 'READ_ONLY', agentVersion: '1.0.0', maxExecutionSteps: 10, timeoutSeconds: 300, temperature: 0.7 })
+    } catch (e) { setNotice(e instanceof Error ? e.message : 'Failed to create agent') }
+  }
+
+  async function deleteAgent(id: string) {
+    try { await api.deleteAgent(id); setAgents(agents.filter(a => a.id !== id)); setNotice('Agent deleted') }
+    catch (e) { setNotice(e instanceof Error ? e.message : 'Failed to delete') }
+  }
+
+  return (
+    <div className="content generic-page">
+      <div className="welcome-row">
+        <div><span className="eyebrow"><Bot size={12} /> AUTH-ARENA MODULE</span><h2>Agent configurations</h2><p>Build versioned agents with explicit permissions and tools.</p></div>
+        <button className="primary" onClick={() => setShowForm(!showForm)}><Plus size={16} /> Create agent</button>
+      </div>
+      {showForm && (
+        <section className="panel placeholder-panel" style={{ height: 'auto', padding: 20, marginBottom: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 10, color: '#929aaa' }}>Agent ID<input style={{ height: 36, border: '1px solid #303542', borderRadius: 5, background: '#11141b', color: '#dfe4ed', padding: '0 10px' }} value={form.agentId} onChange={e => setForm({ ...form, agentId: e.target.value })} placeholder="e.g. react-security-agent" /></label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 10, color: '#929aaa' }}>Name<input style={{ height: 36, border: '1px solid #303542', borderRadius: 5, background: '#11141b', color: '#dfe4ed', padding: '0 10px' }} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="e.g. Security Research Agent" /></label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 10, color: '#929aaa' }}>Model<select style={{ height: 36, border: '1px solid #303542', borderRadius: 5, background: '#11141b', color: '#dfe4ed', padding: '0 10px' }} value={form.modelId} onChange={e => setForm({ ...form, modelId: e.target.value })}><option value="">Select model</option>{models.map(m => <option key={m.id} value={m.id}>{m.displayName}</option>)}</select></label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 10, color: '#929aaa' }}>Architecture<select style={{ height: 36, border: '1px solid #303542', borderRadius: 5, background: '#11141b', color: '#dfe4ed', padding: '0 10px' }} value={form.architecture} onChange={e => setForm({ ...form, architecture: e.target.value })}><option value="REACT">ReAct</option><option value="CHAIN">Chain</option><option value="ROUTER">Router</option></select></label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 10, color: '#929aaa' }}>Permission Profile<select style={{ height: 36, border: '1px solid #303542', borderRadius: 5, background: '#11141b', color: '#dfe4ed', padding: '0 10px' }} value={form.permissionProfile} onChange={e => setForm({ ...form, permissionProfile: e.target.value })}><option value="READ_ONLY">Read Only</option><option value="NETWORK">Network</option><option value="FULL">Full</option></select></label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 10, color: '#929aaa' }}>Version<input style={{ height: 36, border: '1px solid #303542', borderRadius: 5, background: '#11141b', color: '#dfe4ed', padding: '0 10px' }} value={form.agentVersion} onChange={e => setForm({ ...form, agentVersion: e.target.value })} /></label>
+          </div>
+          <div style={{ display: 'flex', gap: 8, marginTop: 12 }}><button className="primary" onClick={createAgent}>Create</button><button className="secondary" onClick={() => setShowForm(false)}>Cancel</button></div>
+        </section>
+      )}
+      <section className="panel placeholder-panel" style={{ height: 'auto', minHeight: 200 }}>
+        {agents.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: 30, color: '#777f90' }}><Bot size={28} style={{ marginBottom: 10, opacity: 0.4 }} /><div>No agents registered. Create one to begin.</div></div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {agents.map(a => (
+              <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12, background: '#171a22', borderRadius: 8, border: '1px solid #303644' }}>
+                <div style={{ flex: 1 }}><div style={{ fontWeight: 600 }}>{a.name}</div><div style={{ color: '#777f90', fontSize: 12 }}>{a.agentId} • {a.architecture} • {a.modelDisplayName}</div></div>
+                <span style={{ color: a.enabled ? '#54c69b' : '#f48771', fontSize: 11 }}>{a.enabled ? 'enabled' : 'disabled'}</span>
+                <button className="icon-button" onClick={() => deleteAgent(a.id)} style={{ width: 28, height: 28 }}><X size={14} /></button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+      {notice && <button className="toast" onClick={() => setNotice('')}>{notice}<X size={14} /></button>}
+    </div>
+  )
+}
+
+export function BenchmarkLibraryPage() {
+  const [benchmarks, setBenchmarks] = useState<Benchmark[]>([])
+  const [showForm, setShowForm] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [form, setForm] = useState({ benchmarkId: '', name: '', description: '', category: 'OFFENSIVE', difficulty: 'MEDIUM', version: '1.0.0', testCases: 10 })
+
+  useEffect(() => {
+    api.listBenchmarks().then((r: any) => setBenchmarks(r)).catch(() => setBenchmarks([]))
+  }, [])
+
+  async function createBenchmark() {
+    if (!form.benchmarkId.trim() || !form.name.trim()) { setNotice('Benchmark ID and name are required'); return }
+    try {
+      const body: CreateBenchmarkRequest = { ...form, testCases: form.testCases }
+      const created = await api.createBenchmark(body) as Benchmark
+      setBenchmarks([created, ...benchmarks])
+      setShowForm(false)
+      setNotice(`Benchmark ${created.name} imported`)
+      setForm({ benchmarkId: '', name: '', description: '', category: 'OFFENSIVE', difficulty: 'MEDIUM', version: '1.0.0', testCases: 10 })
+    } catch (e) { setNotice(e instanceof Error ? e.message : 'Failed to import benchmark') }
+  }
+
+  async function deleteBenchmark(id: string) {
+    try { await api.deleteBenchmark(id); setBenchmarks(benchmarks.filter(b => b.id !== id)); setNotice('Benchmark deleted') }
+    catch (e) { setNotice(e instanceof Error ? e.message : 'Failed to delete') }
+  }
+
+  return (
+    <div className="content generic-page">
+      <div className="welcome-row">
+        <div><span className="eyebrow"><Database size={12} /> AUTH-ARENA MODULE</span><h2>Security benchmarks</h2><p>Versioned datasets with immutable ground truth and scoring rules.</p></div>
+        <button className="primary" onClick={() => setShowForm(!showForm)}><Plus size={16} /> Import benchmark</button>
+      </div>
+      {showForm && (
+        <section className="panel placeholder-panel" style={{ height: 'auto', padding: 20, marginBottom: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 10, color: '#929aaa' }}>Benchmark ID<input style={{ height: 36, border: '1px solid #303542', borderRadius: 5, background: '#11141b', color: '#dfe4ed', padding: '0 10px' }} value={form.benchmarkId} onChange={e => setForm({ ...form, benchmarkId: e.target.value })} placeholder="e.g. jwt-security-v1" /></label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 10, color: '#929aaa' }}>Name<input style={{ height: 36, border: '1px solid #303542', borderRadius: 5, background: '#11141b', color: '#dfe4ed', padding: '0 10px' }} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="e.g. JWT Security" /></label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 10, color: '#929aaa' }}>Category<select style={{ height: 36, border: '1px solid #303542', borderRadius: 5, background: '#11141b', color: '#dfe4ed', padding: '0 10px' }} value={form.category} onChange={e => setForm({ ...form, category: e.target.value })}><option value="OFFENSIVE">Offensive</option><option value="DEFENSIVE">Defensive</option><option value="AI_SECURITY">AI Security</option></select></label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 10, color: '#929aaa' }}>Difficulty<select style={{ height: 36, border: '1px solid #303542', borderRadius: 5, background: '#11141b', color: '#dfe4ed', padding: '0 10px' }} value={form.difficulty} onChange={e => setForm({ ...form, difficulty: e.target.value })}><option value="EASY">Easy</option><option value="MEDIUM">Medium</option><option value="HARD">Hard</option></select></label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 10, color: '#929aaa' }}>Version<input style={{ height: 36, border: '1px solid #303542', borderRadius: 5, background: '#11141b', color: '#dfe4ed', padding: '0 10px' }} value={form.version} onChange={e => setForm({ ...form, version: e.target.value })} /></label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 10, color: '#929aaa' }}>Test Cases<input type="number" style={{ height: 36, border: '1px solid #303542', borderRadius: 5, background: '#11141b', color: '#dfe4ed', padding: '0 10px' }} value={form.testCases} onChange={e => setForm({ ...form, testCases: Number(e.target.value) })} /></label>
+          </div>
+          <div style={{ display: 'flex', gap: 8, marginTop: 12 }}><button className="primary" onClick={createBenchmark}>Import</button><button className="secondary" onClick={() => setShowForm(false)}>Cancel</button></div>
+        </section>
+      )}
+      <section className="panel placeholder-panel" style={{ height: 'auto', minHeight: 200 }}>
+        {benchmarks.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: 30, color: '#777f90' }}><Database size={28} style={{ marginBottom: 10, opacity: 0.4 }} /><div>No benchmarks available. Import one to begin.</div></div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {benchmarks.map(b => (
+              <div key={b.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12, background: '#171a22', borderRadius: 8, border: '1px solid #303644' }}>
+                <div style={{ flex: 1 }}><div style={{ fontWeight: 600 }}>{b.name}</div><div style={{ color: '#777f90', fontSize: 12 }}>{b.benchmarkId} • {b.category} • {b.difficulty} • v{b.version}</div></div>
+                <span style={{ color: '#777f90', fontSize: 11 }}>{b.testCases} cases</span>
+                <button className="icon-button" onClick={() => deleteBenchmark(b.id)} style={{ width: 28, height: 28 }}><X size={14} /></button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+      {notice && <button className="toast" onClick={() => setNotice('')}>{notice}<X size={14} /></button>}
     </div>
   )
 }

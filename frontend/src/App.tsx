@@ -12,6 +12,7 @@ import type { Provider, Benchmark, ExperimentParticipant, CreateExperimentReques
 import {
   OverviewPage, ModelRegistryPage, ExperimentManagerPage,
   LeaderboardPage, ResultsPage, PlaceholderPage,
+  AgentRegistryPage, BenchmarkLibraryPage,
 } from './pages'
 
 type NavItem = {
@@ -151,8 +152,8 @@ function AppShell({ onLogout }: { onLogout: () => void }) {
           <Route path="/experiments" element={<ExperimentManagerPage onNewExperiment={() => setModalOpen(true)} />} />
           <Route path="/leaderboard" element={<LeaderboardPage />} />
           <Route path="/results" element={<ResultsPage />} />
-          <Route path="/agents" element={<PlaceholderPage active="Agent Registry" />} />
-          <Route path="/benchmarks" element={<PlaceholderPage active="Benchmark Library" />} />
+          <Route path="/agents" element={<AgentRegistryPage />} />
+          <Route path="/benchmarks" element={<BenchmarkLibraryPage />} />
           <Route path="/red-team" element={<PlaceholderPage active="Red Team" />} />
           <Route path="/blue-team" element={<PlaceholderPage active="Blue Team" />} />
           <Route path="/ai-security" element={<PlaceholderPage active="AI Security" />} />
