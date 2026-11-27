@@ -48,6 +48,11 @@ services:
       context: ./backend
     environment:
       SPRING_PROFILES_ACTIVE: docker
+      POSTGRES_DB: ${POSTGRES_DB:-autharena}
+      POSTGRES_USER: ${POSTGRES_USER:-autharena}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-autharena_dev_only}
+      AUTHARENA_JWT_SECRET: ${AUTHARENA_JWT_SECRET:-autharena-dev-secret-key-change-in-production-32chars}
+      AUTHARENA_ENCRYPTION_SECRET: ${AUTHARENA_ENCRYPTION_SECRET:-autharena-dev-encryption-key-change-in-prod}
     depends_on:
       auth-arena-postgres:
         condition: service_healthy
@@ -83,7 +88,7 @@ services:
           cpus: "2.0"
           memory: 1G
     restart: unless-stopped
-    networks: [auth-arena-management, auth-arena-labs]
+    networks: [auth-arena-labs]
 
   auth-arena-frontend:
     image: auth-arena-frontend:latest

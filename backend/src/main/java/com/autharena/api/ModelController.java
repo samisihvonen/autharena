@@ -1,12 +1,8 @@
 package com.autharena.api;
 
 import com.autharena.agents.AgentService;
-import com.autharena.agents.Agent;
-import com.autharena.benchmarks.Benchmark;
 import com.autharena.benchmarks.BenchmarkService;
-import com.autharena.experiments.Experiment;
 import com.autharena.experiments.ExperimentService;
-import com.autharena.experiments.ExperimentParticipant;
 import com.autharena.models.AIModel;
 import com.autharena.models.AIProvider;
 import com.autharena.models.ModelService;
@@ -15,7 +11,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.http.ResponseEntity;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -33,43 +28,21 @@ public class ModelController {
     private final AgentService agentService;
     private final BenchmarkService benchmarkService;
     private final ExperimentService experimentService;
-    private final JdbcTemplate jdbcTemplate;
 
     public ModelController(ModelService modelService, AgentService agentService,
-                           BenchmarkService benchmarkService, ExperimentService experimentService,
-                           JdbcTemplate jdbcTemplate) {
+                           BenchmarkService benchmarkService, ExperimentService experimentService) {
         this.modelService = modelService;
         this.agentService = agentService;
         this.benchmarkService = benchmarkService;
         this.experimentService = experimentService;
-        this.jdbcTemplate = jdbcTemplate;
     }
 
     @GetMapping("/providers")
     public List<ProviderDTO> listProviders() {
-        List<AIProvider> providers = modelService.listProviders();
-        System.out.println("=== CONTROLLER DEBUG ===");
-        System.out.println("Controller received " + providers.size() + " providers from service");
-        for (AIProvider p : providers) {
-            System.out.println("  - " + p.getName() + " (" + p.getId() + ") createdAt=" + p.getCreatedAt());
-        }
-        System.out.println("========================");
-        return providers.stream()
+        return modelService.listProviders().stream()
             .map(p -> new ProviderDTO(p.getId(), p.getName(), p.getProviderType().name(),
-                p.getBaseUrl(), p.isEnabled(), p.getCreatedAt()))
+                p.getBaseUrl(), p.isEnabled(), p.getApiKeyEncrypted() != null, p.getCreatedAt()))
             .collect(Collectors.toList());
-    }
-
-    @GetMapping("/providers/debug")
-    public List<Map<String, Object>> debugProviders() {
-        List<Map<String, Object>> results = jdbcTemplate.queryForList("SELECT * FROM ai_providers");
-        System.out.println("=== JDBC DEBUG ===");
-        System.out.println("JDBC query returned: " + results.size() + " providers");
-        for (Map<String, Object> row : results) {
-            System.out.println("  - " + row.get("name") + " (" + row.get("id") + ")");
-        }
-        System.out.println("==================");
-        return results;
     }
 
     @PostMapping("/providers")
@@ -79,16 +52,16 @@ public class ModelController {
         provider.setProviderType(AIProvider.ProviderType.valueOf(request.providerType()));
         provider.setBaseUrl(request.baseUrl());
         provider.setEnabled(request.enabled());
-        AIProvider saved = modelService.createProvider(provider);
+        AIProvider saved = modelService.createProvider(provider, request.apiKey());
         return new ProviderDTO(saved.getId(), saved.getName(), saved.getProviderType().name(),
-            saved.getBaseUrl(), saved.isEnabled(), saved.getCreatedAt());
+            saved.getBaseUrl(), saved.isEnabled(), saved.getApiKeyEncrypted() != null, saved.getCreatedAt());
     }
 
     @GetMapping("/providers/{id}")
     public ProviderDTO getProvider(@PathVariable UUID id) {
         AIProvider p = modelService.getProvider(id);
         return new ProviderDTO(p.getId(), p.getName(), p.getProviderType().name(),
-            p.getBaseUrl(), p.isEnabled(), p.getCreatedAt());
+            p.getBaseUrl(), p.isEnabled(), p.getApiKeyEncrypted() != null, p.getCreatedAt());
     }
 
     @PutMapping("/providers/{id}")
@@ -98,9 +71,9 @@ public class ModelController {
         provider.setProviderType(AIProvider.ProviderType.valueOf(request.providerType()));
         provider.setBaseUrl(request.baseUrl());
         provider.setEnabled(request.enabled());
-        AIProvider saved = modelService.updateProvider(id, provider);
+        AIProvider saved = modelService.updateProvider(id, provider, request.apiKey());
         return new ProviderDTO(saved.getId(), saved.getName(), saved.getProviderType().name(),
-            saved.getBaseUrl(), saved.isEnabled(), saved.getCreatedAt());
+            saved.getBaseUrl(), saved.isEnabled(), saved.getApiKeyEncrypted() != null, saved.getCreatedAt());
     }
 
     @DeleteMapping("/providers/{id}")
@@ -111,8 +84,13 @@ public class ModelController {
 
     @PostMapping("/providers/{id}/test")
     public ResponseEntity<Map<String, Object>> testProvider(@PathVariable UUID id) {
-        boolean ok = modelService.testConnection(id);
-        return ResponseEntity.ok(Map.of("providerId", id, "reachable", ok));
+        ModelService.ConnectionTestResult result = modelService.testConnection(id);
+        return ResponseEntity.ok(Map.of(
+            "providerId", id,
+            "success", result.success(),
+            "message", result.message() != null ? result.message() : "unknown",
+            "statusCode", result.statusCode() != null ? result.statusCode() : 0
+        ));
     }
 
     @GetMapping("/models")
@@ -175,4 +153,21 @@ public class ModelController {
             m.getContextWindow(), m.getCapabilities(), m.getConfiguration(), m.getAvailabilityStatus(),
             m.getCostPer1kInputTokens(), m.getCostPer1kOutputTokens(), m.getMetadata(), m.getRegisteredAt());
     }
+
+    public record ProviderDTO(UUID id, String name, String providerType, String baseUrl,
+                              boolean enabled, boolean hasApiKey, java.time.Instant createdAt) {}
+    public record CreateProviderRequest(String name, String providerType, String baseUrl, boolean enabled, String apiKey) {}
+    public record UpdateProviderRequest(String name, String providerType, String baseUrl, boolean enabled, String apiKey) {}
+    public record ModelDTO(UUID id, String modelId, String displayName, UUID providerId, String providerName,
+                           String modelVersion, String endpoint, Integer contextWindow, String capabilities,
+                           String configuration, String availabilityStatus, Double costPer1kInputTokens,
+                           Double costPer1kOutputTokens, String metadata, java.time.Instant registeredAt) {}
+    public record CreateModelRequest(String modelId, String displayName, UUID providerId, String modelVersion,
+                                     String endpoint, Integer contextWindow, String capabilities,
+                                     String configuration, String availabilityStatus, Double costPer1kInputTokens,
+                                     Double costPer1kOutputTokens, String metadata) {}
+    public record UpdateModelRequest(String modelId, String displayName, UUID providerId, String modelVersion,
+                                     String endpoint, Integer contextWindow, String capabilities,
+                                     String configuration, String availabilityStatus, Double costPer1kInputTokens,
+                                     Double costPer1kOutputTokens, String metadata) {}
 }

@@ -1,6 +1,7 @@
 package com.autharena.experiments;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -12,11 +13,15 @@ public class ExperimentService {
 
     private final ExperimentRepository experimentRepository;
     private final ExperimentParticipantRepository participantRepository;
+    private final ExperimentQueueService queueService;
 
     @Autowired
-    public ExperimentService(ExperimentRepository experimentRepository, ExperimentParticipantRepository participantRepository) {
+    public ExperimentService(ExperimentRepository experimentRepository,
+                             ExperimentParticipantRepository participantRepository,
+                             ExperimentQueueService queueService) {
         this.experimentRepository = experimentRepository;
         this.participantRepository = participantRepository;
+        this.queueService = queueService;
     }
 
     public List<Experiment> listExperiments() {
@@ -73,7 +78,12 @@ public class ExperimentService {
         Experiment experiment = getExperiment(id);
         experiment.setStatus(Experiment.Status.RUNNING);
         experiment.setStartedAt(java.time.Instant.now());
-        return experimentRepository.save(experiment);
+        Experiment saved = experimentRepository.save(experiment);
+        queueService.enqueue(experiment.getExperimentId(), Map.of(
+            "model", experiment.getParticipants().isEmpty() ? "" : experiment.getParticipants().get(0).getModel(),
+            "benchmark", experiment.getBenchmark()
+        ));
+        return saved;
     }
 
     @Transactional

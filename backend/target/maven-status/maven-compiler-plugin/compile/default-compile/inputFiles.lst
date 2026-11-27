@@ -14,10 +14,12 @@ C:\Users\sami_\Tiedostot\dev\autharena\backend\src\main\java\com\autharena\bench
 C:\Users\sami_\Tiedostot\dev\autharena\backend\src\main\java\com\autharena\benchmarks\BenchmarkRepository.java
 C:\Users\sami_\Tiedostot\dev\autharena\backend\src\main\java\com\autharena\benchmarks\BenchmarkService.java
 C:\Users\sami_\Tiedostot\dev\autharena\backend\src\main\java\com\autharena\common\BaseEntity.java
+C:\Users\sami_\Tiedostot\dev\autharena\backend\src\main\java\com\autharena\common\EncryptionService.java
 C:\Users\sami_\Tiedostot\dev\autharena\backend\src\main\java\com\autharena\config\CorsConfig.java
 C:\Users\sami_\Tiedostot\dev\autharena\backend\src\main\java\com\autharena\experiments\Experiment.java
 C:\Users\sami_\Tiedostot\dev\autharena\backend\src\main\java\com\autharena\experiments\ExperimentParticipant.java
 C:\Users\sami_\Tiedostot\dev\autharena\backend\src\main\java\com\autharena\experiments\ExperimentParticipantRepository.java
+C:\Users\sami_\Tiedostot\dev\autharena\backend\src\main\java\com\autharena\experiments\ExperimentQueueService.java
 C:\Users\sami_\Tiedostot\dev\autharena\backend\src\main\java\com\autharena\experiments\ExperimentRepository.java
 C:\Users\sami_\Tiedostot\dev\autharena\backend\src\main\java\com\autharena\experiments\ExperimentService.java
 C:\Users\sami_\Tiedostot\dev\autharena\backend\src\main\java\com\autharena\leaderboard\LeaderboardEntry.java
@@ -37,6 +39,10 @@ C:\Users\sami_\Tiedostot\dev\autharena\backend\src\main\java\com\autharena\resul
 C:\Users\sami_\Tiedostot\dev\autharena\backend\src\main\java\com\autharena\results\SecurityFindingRepository.java
 C:\Users\sami_\Tiedostot\dev\autharena\backend\src\main\java\com\autharena\results\VerificationResult.java
 C:\Users\sami_\Tiedostot\dev\autharena\backend\src\main\java\com\autharena\results\VerificationResultRepository.java
+C:\Users\sami_\Tiedostot\dev\autharena\backend\src\main\java\com\autharena\security\AuthController.java
+C:\Users\sami_\Tiedostot\dev\autharena\backend\src\main\java\com\autharena\security\JwtAuthFilter.java
+C:\Users\sami_\Tiedostot\dev\autharena\backend\src\main\java\com\autharena\security\JwtService.java
+C:\Users\sami_\Tiedostot\dev\autharena\backend\src\main\java\com\autharena\security\SecurityConfig.java
 C:\Users\sami_\Tiedostot\dev\autharena\backend\src\main\java\com\autharena\users\Role.java
 C:\Users\sami_\Tiedostot\dev\autharena\backend\src\main\java\com\autharena\users\RoleRepository.java
 C:\Users\sami_\Tiedostot\dev\autharena\backend\src\main\java\com\autharena\users\User.java

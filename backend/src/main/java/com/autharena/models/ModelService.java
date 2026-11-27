@@ -1,43 +1,39 @@
 package com.autharena.models;
 
+import com.autharena.common.EncryptionService;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@Transactional(readOnly = true)
 public class ModelService {
 
     private final AIProviderRepository providerRepository;
     private final AIModelRepository modelRepository;
-    private final JdbcTemplate jdbcTemplate;
+    private final EncryptionService encryptionService;
+    private final HttpClient httpClient;
 
     @Autowired
-    public ModelService(AIProviderRepository providerRepository, AIModelRepository modelRepository, JdbcTemplate jdbcTemplate) {
+    public ModelService(AIProviderRepository providerRepository, AIModelRepository modelRepository,
+                        EncryptionService encryptionService) {
         this.providerRepository = providerRepository;
         this.modelRepository = modelRepository;
-        this.jdbcTemplate = jdbcTemplate;
+        this.encryptionService = encryptionService;
+        this.httpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(10))
+            .build();
     }
 
-    @Transactional(readOnly = true)
     public List<AIProvider> listProviders() {
-        List<AIProvider> providers = providerRepository.findAll();
-        System.out.println("JPA findAll returned: " + providers.size() + " providers");
-        for (AIProvider p : providers) {
-            System.out.println("  - " + p.getName() + " (" + p.getId() + ")");
-        }
-        
-        // Direct JDBC query
-        List<Map<String, Object>> jdbcResults = jdbcTemplate.queryForList("SELECT * FROM ai_providers");
-        System.out.println("JDBC query returned: " + jdbcResults.size() + " providers");
-        for (Map<String, Object> row : jdbcResults) {
-            System.out.println("  - " + row.get("name") + " (" + row.get("id") + ")");
-        }
-        
-        return providers;
+        return providerRepository.findAll();
     }
 
     public AIProvider getProvider(UUID id) {
@@ -46,20 +42,26 @@ public class ModelService {
     }
 
     @Transactional
-    public AIProvider createProvider(AIProvider provider) {
+    public AIProvider createProvider(AIProvider provider, String apiKey) {
         if (providerRepository.existsByName(provider.getName())) {
             throw new IllegalArgumentException("Provider already exists: " + provider.getName());
+        }
+        if (apiKey != null && !apiKey.isBlank()) {
+            provider.setApiKeyEncrypted(encryptionService.encrypt(apiKey));
         }
         return providerRepository.save(provider);
     }
 
     @Transactional
-    public AIProvider updateProvider(UUID id, AIProvider updates) {
+    public AIProvider updateProvider(UUID id, AIProvider updates, String apiKey) {
         AIProvider provider = getProvider(id);
         provider.setName(updates.getName());
         provider.setProviderType(updates.getProviderType());
         provider.setBaseUrl(updates.getBaseUrl());
         provider.setEnabled(updates.isEnabled());
+        if (apiKey != null && !apiKey.isBlank()) {
+            provider.setApiKeyEncrypted(encryptionService.encrypt(apiKey));
+        }
         return providerRepository.save(provider);
     }
 
@@ -71,7 +73,6 @@ public class ModelService {
         providerRepository.deleteById(id);
     }
 
-    @Transactional(readOnly = true)
     public List<AIModel> listModels() {
         return modelRepository.findAll();
     }
@@ -120,8 +121,33 @@ public class ModelService {
         modelRepository.deleteById(id);
     }
 
-    public boolean testConnection(UUID providerId) {
+    public ConnectionTestResult testConnection(UUID providerId) {
         AIProvider provider = getProvider(providerId);
-        return provider.isEnabled() && provider.getBaseUrl() != null && !provider.getBaseUrl().isBlank();
+        if (!provider.isEnabled()) {
+            return new ConnectionTestResult(false, "Provider is disabled", null);
+        }
+        if (provider.getBaseUrl() == null || provider.getBaseUrl().isBlank()) {
+            return new ConnectionTestResult(false, "No base URL configured", null);
+        }
+        try {
+            String apiKey = provider.getApiKeyEncrypted() != null
+                ? encryptionService.decrypt(provider.getApiKeyEncrypted()) : null;
+            HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
+                .uri(URI.create(provider.getBaseUrl()))
+                .timeout(Duration.ofSeconds(10))
+                .GET();
+            if (apiKey != null && !apiKey.isBlank()) {
+                reqBuilder.header("Authorization", "Bearer " + apiKey);
+            }
+            HttpResponse<String> response = httpClient.send(reqBuilder.build(), HttpResponse.BodyHandlers.ofString());
+            boolean ok = response.statusCode() >= 200 && response.statusCode() < 300;
+            return new ConnectionTestResult(ok,
+                ok ? "Connected (HTTP " + response.statusCode() + ")" : "HTTP " + response.statusCode(),
+                response.statusCode());
+        } catch (Exception e) {
+            return new ConnectionTestResult(false, e.getMessage(), null);
+        }
     }
+
+    public record ConnectionTestResult(boolean success, String message, Integer statusCode) {}
 }

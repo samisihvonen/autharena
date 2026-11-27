@@ -9,4 +9,5 @@ public interface ExperimentRepository extends JpaRepository<Experiment, java.uti
     Experiment findByExperimentId(String experimentId);
     boolean existsByExperimentId(String experimentId);
     List<Experiment> findAllByOrderByCreatedAtDesc();
+    long countByStatus(Experiment.Status status);
 }

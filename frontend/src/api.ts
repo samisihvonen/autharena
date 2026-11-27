@@ -1,7 +1,31 @@
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1').replace(/\/+$/, '');
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/+$/, '');
+
+const TOKEN_KEY = 'autharena_token';
+
+export function getToken(): string | null {
+    return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setToken(token: string): void {
+    localStorage.setItem(TOKEN_KEY, token);
+}
+
+export function clearToken(): void {
+    localStorage.removeItem(TOKEN_KEY);
+}
+
+export interface AuthResponse {
+    token: string;
+    username: string;
+    role: string;
+}
 
 async function request(path: string, body?: unknown, method = 'GET'): Promise<unknown> {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const token = getToken();
+    if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+    }
     const res = await fetch(`${API_BASE}${path}`, {
         method,
         headers,
@@ -9,6 +33,9 @@ async function request(path: string, body?: unknown, method = 'GET'): Promise<un
     });
     if (!res.ok) {
         const text = await res.text().catch(() => '');
+        if (res.status === 401 || res.status === 403) {
+            clearToken();
+        }
         throw new Error(text || `Request failed: ${res.status}`);
     }
     if (res.status === 204) return null;
@@ -16,9 +43,10 @@ async function request(path: string, body?: unknown, method = 'GET'): Promise<un
 }
 
 export interface Provider {
-    id: string; name: string; providerType: string; baseUrl?: string; enabled: boolean; createdAt?: string;
+    id: string; name: string; providerType: string; baseUrl?: string; enabled: boolean;
+    hasApiKey?: boolean; createdAt?: string;
 }
-export interface CreateProviderRequest { name: string; providerType: string; baseUrl?: string; enabled: boolean; }
+export interface CreateProviderRequest { name: string; providerType: string; baseUrl?: string; enabled: boolean; apiKey?: string; }
 export interface UpdateProviderRequest extends CreateProviderRequest {}
 
 export interface Model {
@@ -81,6 +109,13 @@ export interface UpdateExperimentRequest {
 }
 
 export const api = {
+    login(username: string, password: string): Promise<AuthResponse> {
+        return request('/auth/login', { username, password }, 'POST') as Promise<AuthResponse>;
+    },
+    register(username: string, password: string, email: string, role: string): Promise<AuthResponse> {
+        return request('/auth/register', { username, password, email, role }, 'POST') as Promise<AuthResponse>;
+    },
+
     health() { return request('/health'); },
 
     listProviders() { return request('/providers'); },

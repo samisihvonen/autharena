@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'react'
 import {
-  Activity, Bot, Boxes, ChevronDown, CircleDot, Cpu, Database,
-  FlaskConical, Gauge, LayoutDashboard, Medal, MoreHorizontal,
-  Play, Plus, Search, Settings, Shield, ShieldAlert, ShieldCheck,
-  TerminalSquare, X, Save,
+  Activity, Bot, ChevronDown, CircleDot, Cpu, Database,
+  FlaskConical, Gauge, Medal, MoreHorizontal,
+  Plus, Settings, Shield, ShieldAlert, ShieldCheck,
+  TerminalSquare,
 } from 'lucide-react'
 import {
   Area, AreaChart, CartesianGrid,
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
 import { api } from './api'
-import type { Model, Provider, Benchmark, Experiment, ExperimentParticipant, CreateModelRequest, CreateExperimentRequest, Stats } from './api'
+import type { Model, Provider, Benchmark, Experiment, Stats } from './api'
 
 export function MetricCard({ label, value, detail, icon: Icon, tone = 'neutral' }: {
   label: string; value: string; detail: string; icon: typeof Cpu; tone?: 'neutral' | 'green' | 'red' | 'blue'
@@ -44,11 +44,9 @@ export function OverviewPage({ onNewExperiment, navigate }: {
   const [benchmarks, setBenchmarks] = useState<Benchmark[]>([])
   const [experiments, setExperiments] = useState<Experiment[]>([])
   const [stats, setStats] = useState<Stats | null>(null)
-  const [healthy, setHealthy] = useState<boolean | null>(null)
 
   useEffect(() => {
     Promise.all([
-      api.health().then((r: any) => setHealthy(r?.status === 'healthy')).catch(() => setHealthy(false)),
       api.listProviders().then((r: any) => setProviders(r)).catch(() => setProviders([])),
       api.listModels().then((r: any) => setModels(r)).catch(() => setModels([])),
       api.listBenchmarks().then((r: any) => setBenchmarks(r)).catch(() => setBenchmarks([])),
@@ -326,7 +324,7 @@ export function PlaceholderPage({ active }: { active: string }) {
     'Settings': { title: 'Workspace settings', detail: 'Configure providers, integrations, security and retention policies.', action: 'Save settings' },
   }
   const page = descriptions[active] || descriptions.Settings
-  const Icon = ({ active }: { active: string }) => {
+  const renderIcon = (active: string) => {
     if (active === 'Agent Registry') return <Bot size={12} />
     if (active === 'Benchmark Library') return <Database size={12} />
     if (active === 'Red Team') return <ShieldAlert size={12} />
@@ -339,11 +337,11 @@ export function PlaceholderPage({ active }: { active: string }) {
   return (
     <div className="content generic-page">
       <div className="welcome-row">
-        <div><span className="eyebrow"><Icon active={active} /> AUTH-ARENA MODULE</span><h2>{page.title}</h2><p>{page.detail}</p></div>
+        <div><span className="eyebrow">{renderIcon(active)} AUTH-ARENA MODULE</span><h2>{page.title}</h2><p>{page.detail}</p></div>
         <button className="primary"><Plus size={16} /> {page.action}</button>
       </div>
       <section className="panel placeholder-panel">
-        <div className="placeholder-icon"><Icon active={active} /></div>
+        <div className="placeholder-icon">{renderIcon(active)}</div>
         <h3>{page.title}</h3>
         <p>Live module workspace is ready for configuration.</p>
         <button className="secondary"><TerminalSquare size={15} /> Configure module</button>

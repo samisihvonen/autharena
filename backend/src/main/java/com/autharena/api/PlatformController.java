@@ -50,7 +50,7 @@ public class PlatformController {
         stats.put("agents", agentRepository.count());
         stats.put("benchmarks", benchmarkRepository.count());
         stats.put("experiments", experimentRepository.count());
-        stats.put("experimentsRunning", experimentRepository.count());
+        stats.put("experimentsRunning", experimentRepository.countByStatus(com.autharena.experiments.Experiment.Status.RUNNING));
         stats.put("verifiedFindings", findingRepository.findByVerifiedTrue().size());
         return stats;
     }

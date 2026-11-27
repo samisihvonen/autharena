@@ -29,6 +29,9 @@ public class AIProvider extends BaseEntity {
     @Column(name = "enabled", nullable = false)
     private boolean enabled = true;
 
+    @Column(name = "api_key_encrypted", length = 1000)
+    private String apiKeyEncrypted;
+
     public String getName() {
         return name;
     }
@@ -59,5 +62,13 @@ public class AIProvider extends BaseEntity {
 
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
+    }
+
+    public String getApiKeyEncrypted() {
+        return apiKeyEncrypted;
+    }
+
+    public void setApiKeyEncrypted(String apiKeyEncrypted) {
+        this.apiKeyEncrypted = apiKeyEncrypted;
     }
 }
