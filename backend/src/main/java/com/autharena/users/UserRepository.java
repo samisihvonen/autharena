@@ -8,4 +8,5 @@ public interface UserRepository extends JpaRepository<User, java.util.UUID> {
     boolean existsByUsername(String username);
     boolean existsByEmail(String email);
     User findByUsername(String username);
+    User findFirstByEmail(String email);
 }

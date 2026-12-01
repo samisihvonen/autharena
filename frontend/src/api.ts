@@ -115,6 +115,12 @@ export const api = {
     register(username: string, password: string, email: string, role: string): Promise<AuthResponse> {
         return request('/auth/register', { username, password, email, role }, 'POST') as Promise<AuthResponse>;
     },
+    forgotPassword(email: string): Promise<{ message: string; resetUrl?: string }> {
+        return request('/auth/forgot-password', { email }, 'POST') as Promise<{ message: string; resetUrl?: string }>;
+    },
+    resetPassword(token: string, newPassword: string): Promise<{ message: string }> {
+        return request('/auth/reset-password', { token, newPassword }, 'POST') as Promise<{ message: string }>;
+    },
 
     health() { return request('/health'); },
 
@@ -174,6 +180,8 @@ export const api = {
     listFindings(runUuid: string) { return request(`/results/runs/${runUuid}/findings`); },
     listVerifiedFindings() { return request('/results/findings/verified'); },
     createFinding(body: SecurityFinding) { return request('/results/findings', body, 'POST'); },
+
+    generateReport(experimentId: string) { return request(`/reports/experiments/${experimentId}`); },
 };
 
 export interface Stats {

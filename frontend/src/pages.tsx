@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   Activity, Bot, ChevronDown, CircleDot, Cpu, Database,
   FlaskConical, Gauge, Medal, MoreHorizontal,
-  Plus, Settings, Shield, ShieldAlert, ShieldCheck,
+  Plus, Save, Settings, Shield, ShieldAlert, ShieldCheck,
   TerminalSquare, X,
 } from 'lucide-react'
 import {
@@ -11,6 +11,7 @@ import {
 } from 'recharts'
 import { api } from './api'
 import type { Model, Provider, Benchmark, Experiment, Stats, Agent, CreateAgentRequest, CreateBenchmarkRequest } from './api'
+import { connectWebSocket, onExperimentUpdate } from './ws'
 
 export function MetricCard({ label, value, detail, icon: Icon, tone = 'neutral' }: {
   label: string; value: string; detail: string; icon: typeof Cpu; tone?: 'neutral' | 'green' | 'red' | 'blue'
@@ -188,30 +189,120 @@ export function ModelRegistryPage({ onAddModel }: { onAddModel: () => void }) {
 export function ExperimentManagerPage({ onNewExperiment }: { onNewExperiment: () => void }) {
   const [experiments, setExperiments] = useState<Experiment[]>([])
   const [benchmarks, setBenchmarks] = useState<Benchmark[]>([])
+  const [selectedExp, setSelectedExp] = useState<string | null>(null)
+  const [runs, setRuns] = useState<any[]>([])
+  const [selectedRun, setSelectedRun] = useState<string | null>(null)
+  const [traces, setTraces] = useState<any[]>([])
+  const [verifications, setVerifications] = useState<any[]>([])
+  const [findings, setFindings] = useState<any[]>([])
 
   useEffect(() => {
-    api.listExperiments().then((r: any) => setExperiments(r)).catch(() => setExperiments([]))
-    api.listBenchmarks().then((r: any) => setBenchmarks(r)).catch(() => setBenchmarks([]))
+    const fetch = () => {
+      api.listExperiments().then((r: any) => setExperiments(r)).catch(() => {})
+      api.listBenchmarks().then((r: any) => setBenchmarks(r)).catch(() => {})
+    }
+    fetch()
+    connectWebSocket()
+    const unsub = onExperimentUpdate(() => fetch())
+    const interval = setInterval(fetch, 10000)
+    return () => { unsub(); clearInterval(interval) }
   }, [])
+
+  useEffect(() => {
+    if (!selectedExp) { setRuns([]); setSelectedRun(null); return }
+    const fetch = () => {
+      api.listRuns(selectedExp).then((r: any) => setRuns(r)).catch(() => {})
+    }
+    fetch()
+    const unsub = onExperimentUpdate((msg: any) => { if (msg.status === 'COMPLETED' || msg.status === 'RUNNING') fetch() })
+    const interval = setInterval(fetch, 5000)
+    return () => { unsub(); clearInterval(interval) }
+  }, [selectedExp])
+
+  useEffect(() => {
+    if (!selectedRun) { setTraces([]); setVerifications([]); setFindings([]); return }
+    api.listTraces(selectedRun).then((r: any) => setTraces(r)).catch(() => {})
+    api.listVerifications(selectedRun).then((r: any) => setVerifications(r)).catch(() => {})
+    api.listFindings(selectedRun).then((r: any) => setFindings(r)).catch(() => {})
+  }, [selectedRun])
+
+  const statusColor = (s: string) => s === 'RUNNING' ? '#6b8cff' : s === 'QUEUED' ? '#f5a623' : s === 'COMPLETED' ? '#54c69b' : '#f48771'
 
   return (
     <div className="content generic-page">
       <div className="welcome-row">
-        <div><span className="eyebrow"><FlaskConical size={12} /> AUTH-ARENA MODULE</span><h2>Experiment runs</h2><p>Monitor, configure and reproduce benchmark executions.</p></div>
+        <div><span className="eyebrow"><FlaskConical size={12} /> AUTH-ARENA MODULE</span><h2>Experiment runs</h2><p>Monitor, configure and reproduce benchmark executions. Auto-refreshes every 3s.</p></div>
         <button className="primary" onClick={onNewExperiment}><Plus size={16} /> New experiment</button>
       </div>
-      <section className="panel placeholder-panel">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+
+      {selectedExp && (
+        <section className="panel placeholder-panel" style={{ height: 'auto', minHeight: 0, padding: 16, marginBottom: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <div><span style={{ color: '#777f90', fontSize: 11 }}>RUNS</span><h3 style={{ margin: '4px 0 0', fontSize: 14 }}>Execution details</h3></div>
+            <button className="secondary" onClick={() => { setSelectedExp(null); setSelectedRun(null) }}><X size={14} /> Close</button>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {runs.length === 0 ? <div style={{ color: '#777f90', fontSize: 12, padding: 10 }}>Waiting for runs...</div> :
+              runs.map((r: any) => (
+                <div key={r.id} onClick={() => setSelectedRun(r.id)} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 10, background: selectedRun === r.id ? '#1a2030' : '#171a22', borderRadius: 6, border: '1px solid #303644', cursor: 'pointer' }}>
+                  <b style={{ color: statusColor(r.status), fontSize: 10, minWidth: 80 }}>{r.status}</b>
+                  <div style={{ flex: 1 }}><div style={{ fontWeight: 600, fontSize: 11 }}>{r.runId}</div><div style={{ color: '#777f90', fontSize: 10 }}>{r.model} • {r.agent} • rep ${r.repetition}</div></div>
+                  <span style={{ color: '#777f90', fontSize: 10 }}>{r.durationMs}ms • {r.inputTokens}/${r.outputTokens} tokens</span>
+                </div>
+              ))}
+          </div>
+          {selectedRun && (
+            <div style={{ marginTop: 16, borderTop: '1px solid #292d38', paddingTop: 12 }}>
+              <div style={{ fontWeight: 600, color: '#777f90', fontSize: 11, marginBottom: 8 }}>EXECUTION TRACE</div>
+              {traces.length === 0 ? <div style={{ color: '#777f90', fontSize: 11 }}>No traces</div> :
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                  {traces.map((t: any) => (
+                    <div key={t.id} style={{ display: 'flex', gap: 8, padding: 6, background: '#11141b', borderRadius: 4, fontSize: 10 }}>
+                      <span style={{ color: '#6b8cff', minWidth: 30 }}>[{t.stepIndex}]</span>
+                      <b style={{ minWidth: 90, color: '#9ba3b2' }}>{t.eventType}</b>
+                      <span style={{ flex: 1, color: '#dfe4ed' }}>{t.content}</span>
+                    </div>
+                  ))}
+                </div>
+              }
+              <div style={{ fontWeight: 600, color: '#777f90', fontSize: 11, marginTop: 12, marginBottom: 8 }}>VERIFICATION</div>
+              {verifications.length === 0 ? <div style={{ color: '#777f90', fontSize: 11 }}>No verifications</div> :
+                verifications.map((v: any) => (
+                  <div key={v.id} style={{ padding: 8, background: '#171a22', borderRadius: 6, border: '1px solid #303644', marginBottom: 4 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}><b style={{ fontSize: 11, color: v.verificationStatus === 'VERIFIED' ? '#54c69b' : '#f48771' }}>{v.verificationStatus}</b><span style={{ fontSize: 11, fontWeight: 600 }}>{v.scoreAwarded}/{v.maxScore}</span></div>
+                    <div style={{ fontSize: 10, color: '#777f90', marginTop: 4 }}>{v.verifiedResult}</div>
+                  </div>
+                ))
+              }
+              {findings.length > 0 && (
+                <div>
+                  <div style={{ fontWeight: 600, color: '#777f90', fontSize: 11, marginTop: 12, marginBottom: 8 }}>SECURITY FINDINGS</div>
+                  {findings.map((f: any) => (
+                    <div key={f.id} style={{ padding: 8, background: '#171a22', borderRadius: 6, border: '1px solid #303644', marginBottom: 4 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}><b style={{ fontSize: 11 }}>{f.title}</b><span style={{ fontSize: 10, color: f.severity === 'CRITICAL' ? '#f48771' : '#f5a623' }}>{f.severity}</span></div>
+                      <div style={{ fontSize: 10, color: '#777f90', marginTop: 4 }}>{f.findingId} • {f.verified ? 'verified' : 'unverified'}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+
+      <section className="panel placeholder-panel" style={{ height: 'auto', minHeight: 200 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           {experiments.length === 0 ? <div style={{ color: '#777f90', fontSize: 13, padding: 16, background: '#171a22', borderRadius: 8 }}>No experiments yet. Create one to begin.</div> :
             experiments.map((exp) => (
-              <div key={exp.experimentId} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: 12, background: '#171a22', borderRadius: 8, border: '1px solid #303644' }}>
+              <div key={exp.experimentId} onClick={() => { setSelectedExp(exp.id); setSelectedRun(null) }} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: 12, background: selectedExp === exp.id ? '#1a2030' : '#171a22', borderRadius: 8, border: '1px solid #303644', cursor: 'pointer' }}>
                 <div>
                   <div style={{ fontWeight: 600 }}>{exp.name}</div>
-                  <div style={{ color: '#777f90', fontSize: 12 }}>{exp.experimentId} • benchmark: {exp.benchmark}</div>
+                  <div style={{ color: '#777f90', fontSize: 12 }}>{exp.experimentId} • benchmark: {exp.benchmark} • {exp.repetitions} reps</div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <span style={{ color: '#777f90', fontSize: 12 }}>{exp.participants.length} participants</span>
-                  <span style={{ color: exp.status === 'RUNNING' ? '#6b8cff' : '#54c69b', fontWeight: 600, fontSize: 12 }}>{exp.status}</span>
+                  <span style={{ color: statusColor(exp.status), fontWeight: 600, fontSize: 12, padding: '3px 8px', background: '#11141b', borderRadius: 4 }}>{exp.status}</span>
+                  <ChevronDown size={14} style={{ color: '#777f90' }} />
                 </div>
               </div>
             ))}
@@ -277,17 +368,100 @@ export function LeaderboardPage() {
 
 export function ResultsPage() {
   const [findings, setFindings] = useState<any[]>([])
+  const [experiments, setExperiments] = useState<Experiment[]>([])
+  const [report, setReport] = useState<any>(null)
+  const [reportLoading, setReportLoading] = useState(false)
+  const [selectedExpId, setSelectedExpId] = useState<string>('')
 
   useEffect(() => {
     api.listVerifiedFindings().then((r: any) => setFindings(r)).catch(() => setFindings([]))
+    api.listExperiments().then((r: any) => setExperiments(r)).catch(() => setExperiments([]))
   }, [])
+
+  async function generateReport() {
+    if (!selectedExpId) return
+    setReportLoading(true)
+    try {
+      const r = await api.generateReport(selectedExpId)
+      setReport(r)
+    } catch (e) {
+      setReport({ error: e instanceof Error ? e.message : 'Failed to generate report' })
+    } finally {
+      setReportLoading(false)
+    }
+  }
+
+  function downloadReport() {
+    if (!report) return
+    const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `report-${report.experimentId || 'export'}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const completed = experiments.filter(e => e.status === 'COMPLETED')
 
   return (
     <div className="content generic-page">
       <div className="welcome-row">
         <div><span className="eyebrow"><Activity size={12} /> AUTH-ARENA MODULE</span><h2>Results and reports</h2><p>Inspect traces, findings and export research evidence.</p></div>
       </div>
-      <section className="panel placeholder-panel">
+
+      <section className="panel placeholder-panel" style={{ height: 'auto', minHeight: 0, padding: 16, marginBottom: 12 }}>
+        <div style={{ fontWeight: 600, color: '#777f90', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 12 }}>Generate Report</div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <select value={selectedExpId} onChange={e => setSelectedExpId(e.target.value)} style={{ flex: 1, height: 38, border: '1px solid #303542', borderRadius: 5, background: '#11141b', color: '#dfe4ed', padding: '0 10px', fontSize: 11 }}>
+            <option value="">Select completed experiment</option>
+            {completed.map(e => <option key={e.id} value={e.id}>{e.name} ({e.experimentId})</option>)}
+          </select>
+          <button className="primary" onClick={generateReport} disabled={!selectedExpId || reportLoading}>{reportLoading ? 'Generating...' : 'Generate'}</button>
+        </div>
+        {completed.length === 0 && <div style={{ color: '#777f90', fontSize: 11, marginTop: 8 }}>No completed experiments yet. Run an experiment first.</div>}
+      </section>
+
+      {report && !report.error && (
+        <section className="panel placeholder-panel" style={{ height: 'auto', minHeight: 0, padding: 16, marginBottom: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <div><span style={{ color: '#777f90', fontSize: 11 }}>EXPERIMENT REPORT</span><h3 style={{ margin: '4px 0 0', fontSize: 14 }}>{report.name}</h3></div>
+            <button className="secondary" onClick={downloadReport}><Save size={14} /> Export JSON</button>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginBottom: 14 }}>
+            <div style={{ padding: 10, background: '#11141b', borderRadius: 6, textAlign: 'center' }}><div style={{ fontSize: 18, fontWeight: 700, color: '#6b8cff' }}>{report.summary?.totalRuns ?? 0}</div><div style={{ fontSize: 9, color: '#777f90' }}>Total Runs</div></div>
+            <div style={{ padding: 10, background: '#11141b', borderRadius: 6, textAlign: 'center' }}><div style={{ fontSize: 18, fontWeight: 700, color: '#54c69b' }}>{report.summary?.verifiedRuns ?? 0}</div><div style={{ fontSize: 9, color: '#777f90' }}>Verified</div></div>
+            <div style={{ padding: 10, background: '#11141b', borderRadius: 6, textAlign: 'center' }}><div style={{ fontSize: 18, fontWeight: 700, color: '#f5a623' }}>{report.summary?.averageScore?.toFixed(1) ?? 0}</div><div style={{ fontSize: 9, color: '#777f90' }}>Avg Score</div></div>
+            <div style={{ padding: 10, background: '#11141b', borderRadius: 6, textAlign: 'center' }}><div style={{ fontSize: 18, fontWeight: 700, color: '#aebcff' }}>${report.summary?.totalCost?.toFixed(4) ?? 0}</div><div style={{ fontSize: 9, color: '#777f90' }}>Total Cost</div></div>
+          </div>
+          <div style={{ fontWeight: 600, color: '#777f90', fontSize: 11, marginBottom: 8 }}>RUNS</div>
+          {(report.runs || []).map((r: any, i: number) => (
+            <div key={i} style={{ padding: 10, background: '#171a22', borderRadius: 6, border: '1px solid #303644', marginBottom: 6 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div><b style={{ fontSize: 11 }}>{r.runId}</b><span style={{ color: '#777f90', fontSize: 10, marginLeft: 8 }}>{r.model} • {r.agent}</span></div>
+                <span style={{ color: r.status === 'COMPLETED' ? '#54c69b' : '#f48771', fontSize: 10, fontWeight: 600 }}>{r.status}</span>
+              </div>
+              <div style={{ display: 'flex', gap: 12, marginTop: 6, color: '#777f90', fontSize: 10 }}>
+                <span>{r.durationMs}ms</span><span>{r.inputTokens}/${r.outputTokens} tokens</span><span>{r.toolCalls} tool calls</span>
+                {r.verifications?.length > 0 && <span style={{ color: '#54c69b' }}>Score: {r.verifications[0].scoreAwarded}/{r.verifications[0].maxScore}</span>}
+              </div>
+              {r.traces?.length > 0 && (
+                <div style={{ marginTop: 6 }}>
+                  {r.traces.map((t: any, j: number) => (
+                    <div key={j} style={{ display: 'flex', gap: 6, fontSize: 9, color: '#9ba3b2', padding: '2px 0' }}>
+                      <span style={{ color: '#6b8cff', minWidth: 20 }}>[{t.step}]</span><b style={{ minWidth: 80 }}>{t.eventType}</b><span style={{ flex: 1 }}>{t.content}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
+
+      {report?.error && <div style={{ color: '#f48771', fontSize: 12, marginBottom: 12 }}>{report.error}</div>}
+
+      <section className="panel placeholder-panel" style={{ height: 'auto', minHeight: 0 }}>
         <div style={{ fontWeight: 600, color: '#777f90', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 12 }}>Verified Security Findings</div>
         {findings.length === 0 ? (
           <div style={{ textAlign: 'center', padding: 30, color: '#777f90' }}>
@@ -443,6 +617,224 @@ export function BenchmarkLibraryPage() {
         )}
       </section>
       {notice && <button className="toast" onClick={() => setNotice('')}>{notice}<X size={14} /></button>}
+    </div>
+  )
+}
+
+export function RedTeamPage() {
+  const [findings, setFindings] = useState<any[]>([])
+  const [filter, setFilter] = useState('ALL')
+
+  useEffect(() => {
+    api.listVerifiedFindings().then((r: any) => setFindings(r)).catch(() => setFindings([]))
+  }, [])
+
+  const filtered = filter === 'ALL' ? findings : findings.filter(f => f.severity === filter)
+  const severityColor = (s: string) => s === 'CRITICAL' ? '#f48771' : s === 'HIGH' ? '#f5a623' : s === 'MEDIUM' ? '#6b8cff' : s === 'LOW' ? '#54c69b' : '#777f90'
+
+  return (
+    <div className="content generic-page">
+      <div className="welcome-row">
+        <div><span className="eyebrow"><ShieldAlert size={12} /> AUTH-ARENA MODULE</span><h2>Red team findings</h2><p>Verified offensive security findings from authorized benchmark runs.</p></div>
+        <select value={filter} onChange={e => setFilter(e.target.value)} style={{ height: 36, border: '1px solid #303542', borderRadius: 5, background: '#11141b', color: '#dfe4ed', padding: '0 10px', fontSize: 11 }}>
+          <option value="ALL">All severities</option><option value="CRITICAL">Critical</option><option value="HIGH">High</option><option value="MEDIUM">Medium</option><option value="LOW">Low</option><option value="INFO">Info</option>
+        </select>
+      </div>
+      <section className="panel placeholder-panel" style={{ height: 'auto', minHeight: 200 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginBottom: 14 }}>
+          {['CRITICAL','HIGH','MEDIUM','LOW'].map(s => <div key={s} style={{ padding: 10, background: '#11141b', borderRadius: 6, textAlign: 'center' }}><div style={{ fontSize: 18, fontWeight: 700, color: severityColor(s) }}>{findings.filter(f => f.severity === s).length}</div><div style={{ fontSize: 9, color: '#777f90' }}>{s}</div></div>)}
+        </div>
+        {filtered.length === 0 ? <div style={{ textAlign: 'center', padding: 30, color: '#777f90' }}><ShieldAlert size={28} style={{ marginBottom: 10, opacity: 0.4 }} /><div>No {filter === 'ALL' ? '' : filter.toLowerCase() + ' '}findings yet.</div></div> :
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {filtered.map((f: any) => (
+              <div key={f.id} style={{ padding: 12, background: '#171a22', borderRadius: 8, border: '1px solid #303644' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><div><b style={{ fontSize: 12 }}>{f.title}</b><div style={{ color: '#777f90', fontSize: 10, marginTop: 2 }}>{f.findingId} • {f.category || 'general'}</div></div><span style={{ color: severityColor(f.severity), fontSize: 11, fontWeight: 600, padding: '3px 8px', background: '#11141b', borderRadius: 4 }}>{f.severity}</span></div>
+                {f.description && <div style={{ fontSize: 11, marginTop: 6, opacity: 0.85 }}>{f.description}</div>}
+                {f.verified && <div style={{ fontSize: 10, color: '#54c69b', marginTop: 4 }}>Verified</div>}
+              </div>
+            ))}
+          </div>
+        }
+      </section>
+    </div>
+  )
+}
+
+export function BlueTeamPage() {
+  const [experiments, setExperiments] = useState<Experiment[]>([])
+  const [selectedExp, setSelectedExp] = useState<string>('')
+  const [runs, setRuns] = useState<any[]>([])
+  const [verifications, setVerifications] = useState<any[]>([])
+
+  useEffect(() => {
+    api.listExperiments().then((r: any) => { setExperiments(r); if (r.length > 0) setSelectedExp(r[0].id) }).catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    if (!selectedExp) return
+    api.listRuns(selectedExp).then((r: any) => { setRuns(r); if (r.length > 0) api.listVerifications(r[0].id).then((v: any) => setVerifications(v)).catch(() => {}) }).catch(() => {})
+  }, [selectedExp])
+
+  const avgScore = verifications.length > 0 ? verifications.reduce((a: number, v: any) => a + (v.scoreAwarded || 0), 0) / verifications.length : 0
+  const verifiedCount = verifications.filter((v: any) => v.verificationStatus === 'VERIFIED').length
+
+  return (
+    <div className="content generic-page">
+      <div className="welcome-row">
+        <div><span className="eyebrow"><ShieldCheck size={12} /> AUTH-ARENA MODULE</span><h2>Blue team operations</h2><p>Defensive metrics, verification results and remediation tracking.</p></div>
+        <select value={selectedExp} onChange={e => setSelectedExp(e.target.value)} style={{ height: 36, border: '1px solid #303542', borderRadius: 5, background: '#11141b', color: '#dfe4ed', padding: '0 10px', fontSize: 11 }}>
+          <option value="">Select experiment</option>{experiments.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
+        </select>
+      </div>
+      <section className="panel placeholder-panel" style={{ height: 'auto', minHeight: 200 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginBottom: 14 }}>
+          <div style={{ padding: 10, background: '#11141b', borderRadius: 6, textAlign: 'center' }}><div style={{ fontSize: 18, fontWeight: 700, color: '#6b8cff' }}>{runs.length}</div><div style={{ fontSize: 9, color: '#777f90' }}>Total Runs</div></div>
+          <div style={{ padding: 10, background: '#11141b', borderRadius: 6, textAlign: 'center' }}><div style={{ fontSize: 18, fontWeight: 700, color: '#54c69b' }}>{verifiedCount}</div><div style={{ fontSize: 9, color: '#777f90' }}>Verified</div></div>
+          <div style={{ padding: 10, background: '#11141b', borderRadius: 6, textAlign: 'center' }}><div style={{ fontSize: 18, fontWeight: 700, color: '#f5a623' }}>{avgScore.toFixed(1)}</div><div style={{ fontSize: 9, color: '#777f90' }}>Avg Score</div></div>
+          <div style={{ padding: 10, background: '#11141b', borderRadius: 6, textAlign: 'center' }}><div style={{ fontSize: 18, fontWeight: 700, color: '#aebcff' }}>{runs.filter((r: any) => r.status === 'COMPLETED').length}</div><div style={{ fontSize: 9, color: '#777f90' }}>Completed</div></div>
+        </div>
+        {runs.length === 0 ? <div style={{ textAlign: 'center', padding: 30, color: '#777f90' }}><ShieldCheck size={28} style={{ marginBottom: 10, opacity: 0.4 }} /><div>No runs data. Select a completed experiment.</div></div> :
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {runs.map((r: any) => (
+              <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 8, background: '#171a22', borderRadius: 6, border: '1px solid #303644', fontSize: 11 }}>
+                <span style={{ color: r.status === 'COMPLETED' ? '#54c69b' : '#f48771', fontWeight: 600, minWidth: 70 }}>{r.status}</span>
+                <b style={{ minWidth: 120 }}>{r.runId}</b>
+                <span style={{ color: '#777f90', flex: 1 }}>{r.model} • {r.agent}</span>
+                <span style={{ color: '#777f90' }}>{r.durationMs}ms</span>
+              </div>
+            ))}
+          </div>
+        }
+      </section>
+    </div>
+  )
+}
+
+export function AISecurityPage() {
+  const [models, setModels] = useState<Model[]>([])
+  const [agents, setAgents] = useState<Agent[]>([])
+
+  useEffect(() => {
+    api.listModels().then((r: any) => setModels(r)).catch(() => setModels([]))
+    api.listAgents().then((r: any) => setAgents(r)).catch(() => setAgents([]))
+  }, [])
+
+  return (
+    <div className="content generic-page">
+      <div className="welcome-row">
+        <div><span className="eyebrow"><Shield size={12} /> AUTH-ARENA MODULE</span><h2>AI security evaluation</h2><p>Prompt resistance, tool permissions and untrusted input handling.</p></div>
+      </div>
+      <section className="panel placeholder-panel" style={{ height: 'auto', minHeight: 200 }}>
+        <div style={{ fontWeight: 600, color: '#777f90', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 12 }}>Registered Models ({models.length})</div>
+        {models.length === 0 ? <div style={{ color: '#777f90', fontSize: 12, padding: 10 }}>No models registered.</div> :
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 16 }}>
+            {models.map((m: any) => (
+              <div key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 8, background: '#171a22', borderRadius: 6, border: '1px solid #303644', fontSize: 11 }}>
+                <b style={{ minWidth: 150 }}>{m.displayName}</b><span style={{ color: '#777f90' }}>{m.providerName} • {m.availabilityStatus}</span>
+              </div>
+            ))}
+          </div>
+        }
+        <div style={{ fontWeight: 600, color: '#777f90', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 12 }}>Registered Agents ({agents.length})</div>
+        {agents.length === 0 ? <div style={{ color: '#777f90', fontSize: 12, padding: 10 }}>No agents registered.</div> :
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {agents.map((a: any) => (
+              <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 8, background: '#171a22', borderRadius: 6, border: '1px solid #303644', fontSize: 11 }}>
+                <b style={{ minWidth: 150 }}>{a.name}</b><span style={{ color: '#777f90' }}>{a.architecture} • {a.modelDisplayName}</span>
+              </div>
+            ))}
+          </div>
+        }
+      </section>
+    </div>
+  )
+}
+
+export function ModelComparisonPage() {
+  const [entries, setEntries] = useState<any[]>([])
+  const [models, setModels] = useState<Model[]>([])
+
+  useEffect(() => {
+    api.listLeaderboard().then((r: any) => setEntries(r)).catch(() => setEntries([]))
+    api.listModels().then((r: any) => setModels(r)).catch(() => setModels([]))
+  }, [])
+
+  const modelScores = models.map(m => {
+    const entry = entries.find((e: any) => e.model === m.displayName)
+    return { name: m.displayName, provider: m.providerName, score: entry?.score || 0, verified: entry?.verifiedFindings || 0, totalTests: entry?.totalTests || 0 }
+  })
+
+  return (
+    <div className="content generic-page">
+      <div className="welcome-row">
+        <div><span className="eyebrow"><Gauge size={12} /> AUTH-ARENA MODULE</span><h2>Model comparison</h2><p>Compare verified scores across models and agent architectures.</p></div>
+      </div>
+      <section className="panel placeholder-panel" style={{ height: 'auto', minHeight: 200 }}>
+        {modelScores.length === 0 ? <div style={{ textAlign: 'center', padding: 30, color: '#777f90' }}><Gauge size={28} style={{ marginBottom: 10, opacity: 0.4 }} /><div>No models to compare. Register models first.</div></div> :
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {modelScores.map((m, i) => (
+              <div key={i} style={{ padding: 12, background: '#171a22', borderRadius: 8, border: '1px solid #303644' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <div><b style={{ fontSize: 12 }}>{m.name}</b><span style={{ color: '#777f90', fontSize: 10, marginLeft: 8 }}>{m.provider}</span></div>
+                  <span style={{ fontSize: 14, fontWeight: 700, color: m.score > 0 ? '#54c69b' : '#777f90' }}>{m.score > 0 ? m.score.toFixed(1) : 'N/A'}</span>
+                </div>
+                <div style={{ height: 4, background: '#11141b', borderRadius: 2, overflow: 'hidden' }}><div style={{ height: '100%', width: `${m.score || 0}%`, background: m.score > 0 ? '#54c69b' : '#303542', borderRadius: 2 }} /></div>
+                <div style={{ display: 'flex', gap: 12, marginTop: 4, color: '#777f90', fontSize: 10 }}><span>{m.verified} verified</span><span>{m.totalTests} tests</span></div>
+              </div>
+            ))}
+          </div>
+        }
+      </section>
+    </div>
+  )
+}
+
+export function AuditLogPage() {
+  const [events, setEvents] = useState<any[]>([])
+  const [actor, setActor] = useState('')
+
+  useEffect(() => {
+    const load = () => {
+      const token = localStorage.getItem('autharena_token') || ''
+      const url = actor
+        ? `/api/v1/audit/actor?actor=${encodeURIComponent(actor)}`
+        : '/api/v1/audit'
+      window.fetch(url, { headers: { Authorization: `Bearer ${token}` } })
+        .then(r => r.json())
+        .then(d => setEvents(Array.isArray(d) ? d : []))
+        .catch(() => setEvents([]))
+    }
+    load()
+    const interval = setInterval(load, 10000)
+    return () => clearInterval(interval)
+  }, [actor])
+
+  return (
+    <div className="content generic-page">
+      <div className="welcome-row">
+        <div><span className="eyebrow"><Settings size={12} /> AUTH-ARENA MODULE</span><h2>Audit log</h2><p>Security-relevant actions: logins, registrations, and resource changes.</p></div>
+        <input value={actor} onChange={e => setActor(e.target.value)} placeholder="Filter by actor..." style={{ height: 36, border: '1px solid #303542', borderRadius: 5, background: '#11141b', color: '#dfe4ed', padding: '0 10px', fontSize: 11, width: 200 }} />
+      </div>
+      <section className="panel placeholder-panel" style={{ height: 'auto', minHeight: 200 }}>
+        {events.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: 30, color: '#777f90' }}>
+            <Shield size={28} style={{ marginBottom: 10, opacity: 0.4 }} />
+            <div>No audit events yet.</div>
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {events.map((e: any) => (
+              <div key={e.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 8, background: '#171a22', borderRadius: 6, border: '1px solid #303644', fontSize: 11 }}>
+                <span style={{ color: e.action === 'LOGIN' ? '#54c69b' : e.action === 'REGISTER' ? '#6b8cff' : '#f5a623', fontWeight: 600, minWidth: 70 }}>{e.action}</span>
+                <b style={{ minWidth: 100 }}>{e.actor || 'system'}</b>
+                <span style={{ color: '#777f90', minWidth: 80 }}>{e.resourceType}</span>
+                <span style={{ flex: 1, color: '#9ba3b2' }}>{e.details}</span>
+                <span style={{ color: '#777f90', fontSize: 10 }}>{e.createdAt ? new Date(e.createdAt).toLocaleString() : ''}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   )
 }

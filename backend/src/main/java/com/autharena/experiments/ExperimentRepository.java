@@ -13,5 +13,8 @@ public interface ExperimentRepository extends JpaRepository<Experiment, java.uti
     @Query("SELECT e FROM Experiment e LEFT JOIN FETCH e.participants ORDER BY e.createdAt DESC")
     List<Experiment> findAllByOrderByCreatedAtDesc();
 
+    @Query("SELECT e FROM Experiment e LEFT JOIN FETCH e.participants WHERE e.status = :status ORDER BY e.createdAt ASC")
+    List<Experiment> findByStatusWithParticipants(@org.springframework.data.repository.query.Param("status") Experiment.Status status);
+
     long countByStatus(Experiment.Status status);
 }

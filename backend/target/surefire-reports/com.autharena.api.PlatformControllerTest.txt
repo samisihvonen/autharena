@@ -1,4 +1,4 @@
 -------------------------------------------------------------------------------
 Test set: com.autharena.api.PlatformControllerTest
 -------------------------------------------------------------------------------
-Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 7.753 s -- in com.autharena.api.PlatformControllerTest
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.567 s -- in com.autharena.api.PlatformControllerTest

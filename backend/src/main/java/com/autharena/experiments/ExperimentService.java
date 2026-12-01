@@ -47,6 +47,7 @@ public class ExperimentService {
         for (ExperimentParticipant participant : participants) {
             participant.setExperiment(saved);
             participantRepository.save(participant);
+            saved.getParticipants().add(participant);
         }
         return saved;
     }

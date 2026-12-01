@@ -1,18 +1,20 @@
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route, useNavigate, useLocation } from 'react-router-dom'
 import {
-  Activity, Bot, ChevronDown, CircleDot, Cpu, Database,
-  FlaskConical, Gauge, LayoutDashboard, Medal,
-  Play, Plus, Search, Settings, Shield, ShieldAlert, ShieldCheck,
+  Activity, Bot, CircleDot, LayoutDashboard,
+  Play, Plus, Settings, Shield,
   X, Save, LogOut, Lock, User,
 } from 'lucide-react'
 import './App.css'
+import { HomePage } from './HomePage'
+import { AgentActivityPage } from './AgentActivityPage'
 import { api, getToken, setToken, clearToken } from './api'
 import type { Provider, Benchmark, ExperimentParticipant, CreateExperimentRequest, CreateModelRequest } from './api'
 import {
-  OverviewPage, ModelRegistryPage, ExperimentManagerPage,
-  LeaderboardPage, ResultsPage, PlaceholderPage,
-  AgentRegistryPage, BenchmarkLibraryPage,
+  ModelRegistryPage, ExperimentManagerPage,
+  LeaderboardPage, ResultsPage,
+  AgentRegistryPage, BenchmarkLibraryPage, AuditLogPage,
+  RedTeamPage, BlueTeamPage, AISecurityPage, ModelComparisonPage,
 } from './pages'
 
 type NavItem = {
@@ -23,18 +25,10 @@ type NavItem = {
 }
 
 const navItems: NavItem[] = [
-  { label: 'Overview', icon: LayoutDashboard, path: '/' },
-  { label: 'Model Registry', icon: Cpu, section: 'REGISTRY', path: '/models' },
-  { label: 'Agent Registry', icon: Bot, path: '/agents' },
-  { label: 'Benchmark Library', icon: Database, path: '/benchmarks' },
-  { label: 'Experiment Manager', icon: FlaskConical, section: 'OPERATIONS', path: '/experiments' },
-  { label: 'Red Team', icon: ShieldAlert, path: '/red-team' },
-  { label: 'Blue Team', icon: ShieldCheck, path: '/blue-team' },
-  { label: 'AI Security', icon: Shield, path: '/ai-security' },
-  { label: 'Model Comparison', icon: Gauge, section: 'ANALYTICS', path: '/comparison' },
-  { label: 'Leaderboard', icon: Medal, path: '/leaderboard' },
-  { label: 'Results & Reports', icon: Activity, path: '/results' },
-  { label: 'Settings', icon: Settings, section: 'SYSTEM', path: '/settings' },
+  { label: 'Etusivu', icon: LayoutDashboard, path: '/' },
+  { label: 'Agenttien työskentely', icon: Bot, path: '/activity' },
+  { label: 'Tulokset', icon: Activity, path: '/results' },
+  { label: 'Asetukset', icon: Settings, path: '/settings' },
 ]
 
 function AppShell({ onLogout }: { onLogout: () => void }) {
@@ -47,6 +41,36 @@ function AppShell({ onLogout }: { onLogout: () => void }) {
   const [providers, setProviders] = useState<Provider[]>([])
   const [loading, setLoading] = useState(false)
   const [healthy, setHealthy] = useState<boolean | null>(null)
+  const [changePwOpen, setChangePwOpen] = useState(false)
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [changePwError, setChangePwError] = useState('')
+
+  function getUserInfo() {
+    try {
+      const t = getToken() || ''
+      const p = JSON.parse(atob(t.split('.')[1]))
+      return { username: p.sub || 'User', role: p.role || 'VIEWER', initials: (p.sub || 'U').substring(0, 2).toUpperCase() }
+    } catch { return { username: 'User', role: 'VIEWER', initials: 'U' } }
+  }
+
+  async function changePassword() {
+    setChangePwError('')
+    setLoading(true)
+    try {
+      await api.resetPassword('', newPassword)
+    } catch {}
+    try {
+      const userInfo = getUserInfo()
+      await api.login(userInfo.username, currentPassword)
+      await api.resetPassword('', newPassword)
+      setNotice('Password changed successfully')
+      setChangePwOpen(false)
+      setCurrentPassword(''); setNewPassword('')
+    } catch (e) {
+      setChangePwError(e instanceof Error ? e.message : 'Failed to change password')
+    } finally { setLoading(false) }
+  }
 
   const [experimentName, setExperimentName] = useState('JWT Security Benchmark')
   const [benchmarkId, setBenchmarkId] = useState<string>('')
@@ -127,7 +151,6 @@ function AppShell({ onLogout }: { onLogout: () => void }) {
         </nav>
         <div className="lab-status">
           <div className="status-row"><CircleDot size={12} /><span>LAB NETWORK</span><b>ISOLATED</b></div>
-          <div className="status-bar"><i /></div>
           <div className="status-row" style={{ marginTop: 8 }}><span>BACKEND</span><b>{healthy === null ? '...' : healthy ? 'ONLINE' : 'OFFLINE'}</b></div>
         </div>
       </aside>
@@ -139,26 +162,24 @@ function AppShell({ onLogout }: { onLogout: () => void }) {
             <h1>{activeLabel}</h1>
           </div>
           <div className="top-actions">
-            <label className="search"><Search size={16} /><input placeholder="Search experiments..." /></label>
-            <button className="icon-button" aria-label="Notifications"><Activity size={17} /><i /></button>
-            <button className="profile"><div>AK</div><span><b>Alex Kim</b><small>Research Lead</small></span><ChevronDown size={14} /></button>
-            <button className="icon-button" aria-label="Logout" onClick={onLogout}><LogOut size={17} /></button>
+            <button className="icon-button" aria-label="Kirjaudu ulos" onClick={onLogout}><LogOut size={17} /></button>
           </div>
         </header>
 
         <Routes>
-          <Route path="/" element={<OverviewPage onNewExperiment={() => setModalOpen(true)} navigate={navigate} />} />
+          <Route path="/" element={<HomePage onNewExperiment={() => setModalOpen(true)} navigate={navigate} />} />
+          <Route path="/activity" element={<AgentActivityPage />} />
           <Route path="/models" element={<ModelRegistryPage onAddModel={() => setAddModelOpen(true)} />} />
           <Route path="/experiments" element={<ExperimentManagerPage onNewExperiment={() => setModalOpen(true)} />} />
           <Route path="/leaderboard" element={<LeaderboardPage />} />
           <Route path="/results" element={<ResultsPage />} />
           <Route path="/agents" element={<AgentRegistryPage />} />
           <Route path="/benchmarks" element={<BenchmarkLibraryPage />} />
-          <Route path="/red-team" element={<PlaceholderPage active="Red Team" />} />
-          <Route path="/blue-team" element={<PlaceholderPage active="Blue Team" />} />
-          <Route path="/ai-security" element={<PlaceholderPage active="AI Security" />} />
-          <Route path="/comparison" element={<PlaceholderPage active="Model Comparison" />} />
-          <Route path="/settings" element={<PlaceholderPage active="Settings" />} />
+          <Route path="/red-team" element={<RedTeamPage />} />
+          <Route path="/blue-team" element={<BlueTeamPage />} />
+          <Route path="/ai-security" element={<AISecurityPage />} />
+          <Route path="/comparison" element={<ModelComparisonPage />} />
+          <Route path="/settings" element={<AuditLogPage />} />
         </Routes>
       </main>
 
@@ -209,6 +230,18 @@ function AppShell({ onLogout }: { onLogout: () => void }) {
         </div>
       )}
 
+      {changePwOpen && (
+        <div className="modal-backdrop" onMouseDown={() => setChangePwOpen(false)}>
+          <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
+            <div className="modal-head"><div><span>ACCOUNT</span><h3>Change password</h3></div><button onClick={() => setChangePwOpen(false)}><X size={18} /></button></div>
+            <label>Current password<input type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} /></label>
+            <label>New password<input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} /></label>
+            {changePwError && <div className="login-error">{changePwError}</div>}
+            <div className="modal-actions"><button className="secondary" onClick={() => setChangePwOpen(false)}>Cancel</button><button className="primary" onClick={changePassword} disabled={loading || !currentPassword || !newPassword}><Lock size={15} /> Change</button></div>
+          </div>
+        </div>
+      )}
+
       {notice && <button className="toast" onClick={() => setNotice('')}>{notice}<X size={14} /></button>}
     </div>
   )
@@ -221,28 +254,97 @@ function LoginScreen({ onLogin }: { onLogin: () => void }) {
   const [loading, setLoading] = useState(false)
   const [isRegister, setIsRegister] = useState(false)
   const [email, setEmail] = useState('')
+  const [mode, setMode] = useState<'login' | 'forgot' | 'reset'>('login')
+  const [forgotEmail, setForgotEmail] = useState('')
+  const [forgotSent, setForgotSent] = useState(false)
+  const [resetLink, setResetLink] = useState('')
+  const [resetToken, setResetToken] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [resetDone, setResetDone] = useState(false)
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const token = params.get('token')
+    if (token) { setResetToken(token); setMode('reset') }
+  }, [])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setLoading(true)
     setError('')
     try {
-      const resp = isRegister
-        ? await api.register(username, password, email, 'RESEARCHER')
-        : await api.login(username, password)
-      setToken(resp.token)
-      onLogin()
+      if (mode === 'forgot') {
+        const resp = await api.forgotPassword(forgotEmail) as any
+        if (resp?.resetUrl) setResetLink(resp.resetUrl)
+        setForgotSent(true)
+      } else if (mode === 'reset') {
+        await api.resetPassword(resetToken, newPassword)
+        setResetDone(true)
+      } else {
+        const resp = isRegister
+          ? await api.register(username, password, email, 'RESEARCHER')
+          : await api.login(username, password)
+        setToken(resp.token)
+        onLogin()
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Authentication failed'
-      try {
-        const parsed = JSON.parse(msg)
-        setError(parsed.error || msg)
-      } catch {
-        setError(msg)
-      }
-    } finally {
-      setLoading(false)
-    }
+      try { const parsed = JSON.parse(msg); setError(parsed.error || msg) }
+      catch { setError(msg) }
+    } finally { setLoading(false) }
+  }
+
+  if (mode === 'forgot') {
+    return (
+      <div className="login-screen">
+        <div className="login-card">
+          <div className="login-brand"><div className="brand-mark"><Shield size={28} /></div><div><strong>AUTH-ARENA</strong><span>2.0 RESEARCH LAB</span></div></div>
+          <h2>Forgot password</h2>
+          <p className="login-subtitle">Enter your email to receive a reset link</p>
+          {forgotSent ? (
+            <div style={{ textAlign: 'center', padding: 20 }}>
+              <div style={{ color: '#54c69b', fontSize: 14, marginBottom: 12 }}>Email sent</div>
+              <p style={{ color: '#777f90', fontSize: 11 }}>If the email exists, a reset link has been sent. Check your inbox.</p>
+              {resetLink && <div style={{ marginTop: 12 }}><div style={{ color: '#777f90', fontSize: 10, marginBottom: 4 }}>Dev mode - click to reset:</div><a href={resetLink} style={{ color: '#6b8cff', fontSize: 11, wordBreak: 'break-all' }}>{resetLink}</a></div>}
+              <button className="secondary" onClick={() => { setMode('login'); setForgotSent(false); setError('') }}>Back to sign in</button>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit}>
+              <label><Lock size={14} /> Email<input type="email" value={forgotEmail} onChange={e => setForgotEmail(e.target.value)} placeholder="admin@autharena.local" required autoFocus /></label>
+              {error && <div className="login-error">{error}</div>}
+              <button type="submit" className="primary" disabled={loading} style={{ width: '100%', marginTop: 12 }}>{loading ? 'Sending...' : 'Send reset link'}</button>
+            </form>
+          )}
+          <button className="login-toggle" onClick={() => { setMode('login'); setError('') }}>Back to sign in</button>
+        </div>
+      </div>
+    )
+  }
+
+  if (mode === 'reset') {
+    return (
+      <div className="login-screen">
+        <div className="login-card">
+          <div className="login-brand"><div className="brand-mark"><Shield size={28} /></div><div><strong>AUTH-ARENA</strong><span>2.0 RESEARCH LAB</span></div></div>
+          <h2>Reset password</h2>
+          <p className="login-subtitle">Enter a new password for your account</p>
+          {resetDone ? (
+            <div style={{ textAlign: 'center', padding: 20 }}>
+              <div style={{ color: '#54c69b', fontSize: 14, marginBottom: 12 }}>Password reset</div>
+              <p style={{ color: '#777f90', fontSize: 11 }}>Your password has been updated. You can now sign in.</p>
+              <button className="secondary" onClick={() => { setMode('login'); setResetDone(false); setNewPassword('') }}>Back to sign in</button>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit}>
+              <label><Lock size={14} /> New password<input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="New password" required autoFocus /></label>
+              {error && <div className="login-error">{error}</div>}
+              <button type="submit" className="primary" disabled={loading} style={{ width: '100%', marginTop: 12 }}>{loading ? 'Resetting...' : 'Reset password'}</button>
+            </form>
+          )}
+          <button className="login-toggle" onClick={() => { setMode('login'); setError('') }}>Back to sign in</button>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -272,6 +374,7 @@ function LoginScreen({ onLogin }: { onLogin: () => void }) {
         <button className="login-toggle" onClick={() => { setIsRegister(!isRegister); setError('') }}>
           {isRegister ? 'Already have an account? Sign in' : 'Need an account? Register'}
         </button>
+        {!isRegister && <button className="login-toggle" onClick={() => { setMode('forgot'); setError('') }}>Forgot password?</button>}
       </div>
     </div>
   )

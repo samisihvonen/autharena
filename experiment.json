@@ -1,0 +1,1 @@
+{"experimentId":"exp-test-001","name":"Test JWT Security Benchmark","benchmark":"jwt-security","repetitions":1,"randomSeed":42,"timeoutSeconds":300,"sandboxRequired":true,"externalNetwork":false,"participants":[{"model":"openai/gpt-4.1","agent":"security-researcher"}]}

@@ -1,5 +1,6 @@
 package com.autharena.security;
 
+import com.autharena.audit.AuditService;
 import com.autharena.users.Role;
 import com.autharena.users.RoleRepository;
 import com.autharena.users.User;
@@ -22,14 +23,19 @@ public class AuthController {
     private final RoleRepository roleRepository;
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
+    private final AuditService auditService;
+    private final PasswordResetService passwordResetService;
 
     @Autowired
     public AuthController(UserRepository userRepository, RoleRepository roleRepository,
-                          JwtService jwtService, PasswordEncoder passwordEncoder) {
+                          JwtService jwtService, PasswordEncoder passwordEncoder,
+                          AuditService auditService, PasswordResetService passwordResetService) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.jwtService = jwtService;
         this.passwordEncoder = passwordEncoder;
+        this.auditService = auditService;
+        this.passwordResetService = passwordResetService;
     }
 
     @PostMapping("/register")
@@ -50,6 +56,7 @@ public class AuthController {
         }
         user.setRoles(Set.of(role));
         userRepository.save(user);
+        auditService.log(user.getUsername(), "REGISTER", "USER", user.getId().toString(), "New user registered with role " + role.getName().name());
         String token = jwtService.generateToken(user.getUsername(), user.getId(), role.getName().name());
         return ResponseEntity.ok(Map.of("token", token, "username", user.getUsername(), "role", role.getName().name()));
     }
@@ -61,10 +68,41 @@ public class AuthController {
             return ResponseEntity.badRequest().body(Map.of("error", "Invalid credentials"));
         }
         String roleName = user.getRoles().isEmpty() ? "VIEWER" : user.getRoles().iterator().next().getName().name();
+        auditService.log(user.getUsername(), "LOGIN", "USER", user.getId().toString(), "User logged in with role " + roleName);
         String token = jwtService.generateToken(user.getUsername(), user.getId(), roleName);
         return ResponseEntity.ok(Map.of("token", token, "username", user.getUsername(), "role", roleName));
     }
 
+    @PostMapping("/forgot-password")
+    public ResponseEntity<Map<String, String>> forgotPassword(@RequestBody ForgotPasswordRequest req) {
+        User user = userRepository.findFirstByEmail(req.email());
+        if (user == null) {
+            return ResponseEntity.ok(Map.of("message", "If the email exists, a reset link has been sent"));
+        }
+        String resetUrl = passwordResetService.createAndSendResetToken(user.getEmail(), user.getUsername());
+        auditService.log(user.getUsername(), "FORGOT_PASSWORD", "USER", user.getId().toString(), "Password reset requested");
+        return ResponseEntity.ok(Map.of("message", "If the email exists, a reset link has been sent", "resetUrl", resetUrl));
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<Map<String, String>> resetPassword(@RequestBody ResetPasswordRequest req) {
+        if (!passwordResetService.validateToken(req.token())) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Invalid or expired token"));
+        }
+        String email = passwordResetService.getEmailForToken(req.token());
+        User user = userRepository.findFirstByEmail(email);
+        if (user == null) {
+            return ResponseEntity.badRequest().body(Map.of("error", "User not found"));
+        }
+        user.setPasswordHash(passwordEncoder.encode(req.newPassword()));
+        userRepository.save(user);
+        passwordResetService.invalidateToken(req.token());
+        auditService.log(user.getUsername(), "RESET_PASSWORD", "USER", user.getId().toString(), "Password reset completed");
+        return ResponseEntity.ok(Map.of("message", "Password has been reset successfully"));
+    }
+
     public record RegisterRequest(String username, String password, String email, String role) {}
     public record LoginRequest(String username, String password) {}
+    public record ForgotPasswordRequest(String email) {}
+    public record ResetPasswordRequest(String token, String newPassword) {}
 }
